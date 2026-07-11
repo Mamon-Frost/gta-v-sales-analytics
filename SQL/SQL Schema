@@ -1,0 +1,227 @@
+-- To use correct Db
+USE GTA_Project;
+GO
+-- Revenue drivers
+-- 1- which country generated the highest revenue? 
+Select country,
+    SUM(gross_revenue_usd) as total_revenue,
+    SUM(dlc_revenue_usd) as total_dlc_revenue,
+    SUM(shark_card_revenue_usd) as microtransaction_revenue
+From dbo.gta_v_sales
+Group By country
+Order By total_revenue DESC;
+-- 2- Which regions have the highest average revenue per unit sold?
+Select region,
+    SUM(gross_revenue_usd) as total_revenue,
+    SUM(units_sold) as total_units_sold,
+    SUM(gross_revenue_usd)/ SUM(units_sold) as AVG_total_revenue
+From dbo.gta_v_sales
+Group By region
+Order By AVG_total_revenue DESC;
+-- 3- Which platform has the highest revenue?
+Select platform,
+    SUM(gross_revenue_usd) as total_revenue,
+    SUM(dlc_revenue_usd) as total_dlc_revenue,
+    SUM(shark_card_revenue_usd) as microtransaction_revenue
+From dbo.gta_v_sales
+Group By platform
+Order By total_revenue DESC;
+-- 4- How do digital and physical sales compare?
+Select sales_channel,
+    SUM(gross_revenue_usd) as total_revenue,
+    SUM(units_sold) as total_units_sold,
+    SUM(gross_revenue_usd)/ SUM(units_sold) as AVG_total_revenue
+From dbo.gta_v_sales
+Group By sales_channel
+Order By AVG_total_revenue DESC;
+-- 5- How much do discounts influence units sold and total revenue?
+SELECT 
+    CASE 
+        WHEN discount_percentage = 0 THEN 'No Discount'
+        WHEN discount_percentage BETWEEN 0.01 AND 20 THEN '1-20%'
+        WHEN discount_percentage BETWEEN 20.01 AND 40 THEN '21-40%'
+        WHEN discount_percentage BETWEEN 40.01 AND 60 THEN '41-60%'
+        ELSE '60%+'
+    END AS discount_bucket,
+    COUNT(*) AS transaction_count,
+    SUM(gross_revenue_usd) as total_revenue,
+    AVG(gross_revenue_usd) as avg_revenue_per_transaction,
+    SUM(units_sold) as total_units_sold
+From dbo.gta_v_sales
+Group By CASE 
+        WHEN discount_percentage = 0 THEN 'No Discount'
+        WHEN discount_percentage BETWEEN 0.01 AND 20 THEN '1-20%'
+        WHEN discount_percentage BETWEEN 20.01 AND 40 THEN '21-40%'
+        WHEN discount_percentage BETWEEN 40.01 AND 60 THEN '41-60%'
+        ELSE '60%+'
+    END
+Order By discount_bucket ASC;
+-- 6- Which game editions generate the most revenue?
+SELECT 
+    game_edition,
+    SUM(gross_revenue_usd) AS total_revenue,
+    SUM(units_sold) AS total_units_sold,
+    SUM(gross_revenue_usd) / SUM(units_sold) AS avg_revenue_per_unit,
+    SUM(dlc_revenue_usd) AS total_dlc_revenue,
+    SUM(shark_card_revenue_usd) AS microtransaction_revenue
+FROM dbo.gta_v_sales
+GROUP BY game_edition
+ORDER BY total_revenue DESC;
+-- engagment & retention
+-- 1- which platform has the highest active players?
+SELECT 
+    platform,
+    SUM(estimated_active_players) AS total_active_players,
+    SUM(peak_concurrent_players) AS total_peak_concurrent,
+    SUM(online_players) AS total_online_players,
+    SUM(story_mode_players) AS total_story_mode_players,
+    SUM(gta_online_players) AS total_gta_online_players
+FROM dbo.gta_v_sales
+GROUP BY platform
+ORDER BY total_active_players DESC;
+--2-Does GTA Online increase average playtime?
+Select 
+    CASE 
+        WHEN gta_online_players > story_mode_players THEN 'GTA Online Players'
+        ELSE 'Non-GTA Online Players'
+    END AS player_type,
+    AVG(average_playtime_hours) AS avg_playtime_hours
+From dbo.gta_v_sales
+Group By CASE 
+        WHEN gta_online_players > story_mode_players THEN 'GTA Online Players'
+        ELSE 'Non-GTA Online Players'
+    END;
+-- since every raw is true a bucket is needed to group the data 
+SELECT 
+    CASE 
+        WHEN (gta_online_players * 1.0 / (gta_online_players + story_mode_players)) >= 0.70 THEN 'High GTA Online Share (70%+)'
+        WHEN (gta_online_players * 1.0 / (gta_online_players + story_mode_players)) >= 0.60 THEN 'Moderate GTA Online Share (60-70%)'
+        ELSE 'Lower GTA Online Share (<60%)'
+    END AS gta_online_share_group,
+    COUNT(*) AS transaction_count,
+    AVG(average_playtime_hours) AS avg_playtime_hours,
+    AVG(average_session_length_minutes) AS avg_session_length
+FROM dbo.gta_v_sales
+GROUP BY 
+    CASE 
+        WHEN (gta_online_players * 1.0 / (gta_online_players + story_mode_players)) >= 0.70 THEN 'High GTA Online Share (70%+)'
+        WHEN (gta_online_players * 1.0 / (gta_online_players + story_mode_players)) >= 0.60 THEN 'Moderate GTA Online Share (60-70%)'
+        ELSE 'Lower GTA Online Share (<60%)'
+    END
+ORDER BY gta_online_share_group;
+-- 3- Which regions have the highest returning customer rates?
+Select 
+    region,
+    SUM(returning_customers) AS total_returning_customers,
+    SUM(new_customers) AS total_customers,
+    (SUM(returning_customers) * 1.0 / (SUM(new_customers + returning_customers))) * 100 AS returning_customer_rate
+From dbo.gta_v_sales
+Group By region
+Order By returning_customer_rate DESC;
+-- 4- Are returning customers linked to higher DLC or Shark Card revenue?
+Select 
+    CASE 
+        WHEN returning_customers > new_customers THEN 'Returning Customers'
+        ELSE 'New Customers'
+    END AS customer_type,
+    SUM(dlc_revenue_usd) AS total_dlc_revenue,
+    SUM(shark_card_revenue_usd) AS total_shark_card_revenue
+From dbo.gta_v_sales
+Group By CASE 
+        WHEN returning_customers > new_customers THEN 'Returning Customers'
+        ELSE 'New Customers'
+    END;
+-- 5-Does average session length vary by platform or region?
+Select 
+    platform,
+    region,
+    AVG(average_session_length_minutes) AS avg_session_length
+From dbo.gta_v_sales
+Group By platform, region
+ORDER BY avg_session_length DESC;
+-- 6 -Which editions keep players engaged the longest? 
+Select 
+    game_edition,
+    AVG(average_session_length_minutes) AS avg_session_length,
+    AVG(average_playtime_hours) AS avg_playtime_hours
+From dbo.gta_v_sales
+Group By game_edition
+ORDER BY avg_session_length DESC;
+-- How effective are marketing campaigns, promotions, and seasonal events?
+-- 1- Which marketing campaigns generated the highest revenue?
+SELECT 
+    marketing_campaign,
+    SUM(gross_revenue_usd) AS total_revenue,
+    SUM(units_sold) AS total_units_sold,
+    SUM(gross_revenue_usd) / SUM(units_sold) AS avg_revenue_per_unit
+    From dbo.gta_v_sales
+Group By marketing_campaign
+Order By total_revenue DESC;
+-- 2- Do holiday seasons significanly increase sales?
+SELECT 
+    CASE 
+        WHEN [MONTH] IN (11, 12,1) THEN 'Holiday Season'
+        ELSE 'Non-Holiday Season'
+    END AS season,
+    SUM(gross_revenue_usd) AS total_revenue,
+    SUM(units_sold) AS total_units_sold,
+    SUM(gross_revenue_usd) / SUM(units_sold) AS avg_revenue_per_unit
+From dbo.gta_v_sales
+Group By CASE 
+        WHEN [MONTH] IN (11, 12,1) THEN 'Holiday Season'
+        ELSE 'Non-Holiday Season'
+    END
+-- 3 - Which major sale events produce the largest spikes?
+Select 
+    major_sale_event,
+    SUM(gross_revenue_usd) AS total_revenue,
+    SUM(units_sold) AS total_units_sold,
+    SUM(gross_revenue_usd) / SUM(units_sold) AS avg_revenue_per_unit
+From dbo.gta_v_sales
+Group By  major_sale_event
+order By total_revenue DESC;
+-- 4-  What discount percentage maximizes revenue? 
+SELECT 
+    CASE 
+        WHEN discount_percentage = 0 THEN 'No Discount'
+        WHEN discount_percentage BETWEEN 0.01 AND 20 THEN '1-20%'
+        WHEN discount_percentage BETWEEN 20.01 AND 40 THEN '21-40%'
+        WHEN discount_percentage BETWEEN 40.01 AND 60 THEN '41-60%'
+        ELSE '60%+'
+    END AS discount_bucket,
+    SUM(gross_revenue_usd) AS total_revenue,
+    SUM(units_sold) AS total_units_sold,
+    ROUND(AVG(average_selling_price_usd),2) AS avg_selling_price
+FROM dbo.gta_v_sales
+GROUP BY CASE 
+        WHEN discount_percentage = 0 THEN 'No Discount'
+        WHEN discount_percentage BETWEEN 0.01 AND 20 THEN '1-20%'
+        WHEN discount_percentage BETWEEN 20.01 AND 40 THEN '21-40%'
+        WHEN discount_percentage BETWEEN 40.01 AND 60 THEN '41-60%'
+        ELSE '60%+'
+    END
+ORDER BY discount_bucket ASC;
+--5 Are weekend sales consistently higher than weekday sales? 
+SELECT
+    CASE 
+        WHEN (weekday_sales_percentage > weekend_sales_percentage) THEN 'Weekday Sales'
+        ELSE 'Weekend Sales'
+    END AS sales_type,
+    SUM(gross_revenue_usd) AS total_revenue
+FROM dbo.gta_v_sales
+GROUP BY CASE 
+        WHEN (weekday_sales_percentage > weekend_sales_percentage) THEN 'Weekday Sales'
+        ELSE 'Weekend Sales'
+    END;
+-- 6 Do special events increase GTA Online player counts?
+SELECT 
+    CASE WHEN major_Sale_Event != 'None' THEN 'Special Event'
+         ELSE 'No Special Event'
+    END AS event_type,
+    SUM(gta_online_players) AS total_gta_online_players,
+    SUM(estimated_active_players) AS total_estimated_active_players,
+    SUM(peak_concurrent_players) AS total_peak_concurrent_players
+FROM dbo.gta_v_sales
+GROUP BY CASE WHEN major_Sale_Event != 'None' THEN 'Special Event'
+              ELSE 'No Special Event'
+         END
